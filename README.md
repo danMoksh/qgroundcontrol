@@ -1,63 +1,68 @@
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Dronecode/UX-Design/35d8148a8a0559cd4bcf50bfa2c94614983cce91/QGC/Branding/Deliverables/QGC_RGB_Logo_Horizontal_Positive_PREFERRED/QGC_RGB_Logo_Horizontal_Positive_PREFERRED.svg" alt="QGroundControl Logo" width="500">
-</p>
+# QGroundControl: Flight Health Strip & Degradation Alerts
 
-<p align="center">
-  <a href="https://github.com/mavlink/QGroundControl/releases"><img src="https://img.shields.io/github/v/release/mavlink/QGroundControl" alt="Latest Release"></a>
-  <a href="https://github.com/mavlink/qgroundcontrol/blob/master/.github/COPYING.md"><img src="https://img.shields.io/github/license/mavlink/QGroundControl" alt="License"></a>
-  <a href="https://github.com/mavlink/QGroundControl/actions/workflows/linux.yml"><img src="https://github.com/mavlink/QGroundControl/actions/workflows/linux.yml/badge.svg" alt="Linux Build"></a>
-  <a href="https://securityscorecards.dev/viewer/?uri=github.com/mavlink/qgroundcontrol"><img src="https://img.shields.io/ossf-scorecard/github.com/mavlink/qgroundcontrol?label=openssf%20scorecard" alt="OpenSSF Scorecard"></a>
-  <a href="https://crowdin.com/project/qgroundcontrol"><img src="https://badges.crowdin.net/qgroundcontrol/localized.svg" alt="Crowdin"></a>
-  <a href="https://discord.com/channels/1022170275984457759/1022185820683255908"><img src="https://img.shields.io/discord/1022170275984457759?logo=discord&logoColor=white&label=Discord" alt="Dronecode Discord"></a>
-  <a href="https://doi.org/10.5281/zenodo.595404"><img src="https://zenodo.org/badge/DOI/10.5281/zenodo.595404.svg" alt="DOI"></a>
-</p>
+A real-time **Flight Health Strip** and **Degradation Alert Banner** for QGroundControl's **Fly View**, built with a C++ `QML_ELEMENT` backend wired to QGC's `Vehicle` / `Fact` system and tested against **ArduPilot SITL (`ArduCopter V4.8.0-dev`)** on Linux.
 
-**QGroundControl** (QGC) is a Ground Control Station (GCS) for UAVs, providing full flight control
-and mission planning for any *MAVLink-enabled* drone, including *PX4* and *ArduPilot* platforms.
+> **Demo Video (SITL Faults & Non-Duplicate Alerts):** [Watch on YouTube](https://youtu.be/XIX-Wyr4mpA)
+>
+> [![Flight Health Strip Demo Video](https://img.youtube.com/vi/XIX-Wyr4mpA/maxresdefault.jpg)](https://youtu.be/XIX-Wyr4mpA)
 
-## Features
+## Architecture
 
-- **Mission planning** — plan, edit, and fly autonomous waypoint, survey, and structure-scan missions.
-- **Live Fly View** — real-time flight display with map, instruments, and full vehicle telemetry.
-- **Vehicle setup** — guided wizards for sensor calibration, radio, flight modes, and power.
-- **Parameter tuning** — inspect and edit every vehicle parameter through the Fact System.
-- **Video streaming** — GStreamer-based UDP RTP / RTSP video with recording in the Flight Display.
-- **Multi-vehicle** — connect to and monitor multiple vehicles simultaneously.
-- **MAVLink tooling** — built-in MAVLink Inspector, console, and log download/analysis.
-- **Cross-platform** — Windows, macOS, Linux, Android, and iOS from a single codebase.
+```mermaid
+flowchart LR
+    SITL["ArduCopter SITL (UDP 14550)"] --> MVM["MultiVehicleManager (activeVehicleChanged)"]
+    MVM --> FHC["FlightHealthController (C++ QML_ELEMENT)"]
+    BAT["batteries()[0] percentRemaining"] --> FHC
+    GPS["gpsFactGroup() count"] --> FHC
+    LNK["vehicleLinkManager() communicationLost"] --> FHC
+    FHC -->|"Q_PROPERTY + Q_ENUM(HealthState)"| STRIP["FlightHealthStrip.qml"]
+    FHC -->|"alertTriggered() on newState > oldState"| BANNER["FlightHealthAlertBanner.qml"]
+```
 
-## Download
+- **Backend ([`FlightHealthController`](src/FlyView/FlightHealthController.h) / [`.cc`](src/FlyView/FlightHealthController.cc)):** A `QObject` exposed to QML via `QML_ELEMENT` with `Q_ENUM(HealthState)` (`OK = 0`, `Warning = 1`, `Critical = 2`). It follows `MultiVehicleManager::activeVehicleChanged`, cleans up old signal connections on vehicle switch/disconnect, and subscribes to battery `percentRemaining`, GPS satellite `count`, and link `communicationLost`. Alerts emit only on strict degradation (`newState > lastState`), suppressing duplicate alerts and recovery noise.
+- **Frontend ([`FlightHealthStrip.qml`](src/FlyView/FlightHealthStrip.qml), [`FlightHealthAlertBanner.qml`](src/FlyView/FlightHealthAlertBanner.qml)):** `FlightHealthStrip` is docked inside [`FlyViewBottomRightRowLayout.qml`](src/FlyView/FlyViewBottomRightRowLayout.qml) directly above the telemetry values bar and beside the compass/instrument panel so the pilot can scan all flight data in one place. `FlightHealthAlertBanner` sits top-center in [`FlyViewWidgetLayer.qml`](src/FlyView/FlyViewWidgetLayer.qml) as a compact avionics toast with a 10 s auto-hide timer and flat `×` dismiss button.
 
-Grab the latest stable build for your platform, or see all assets on the
-[releases page](https://github.com/mavlink/QGroundControl/releases/latest):
+## Health Thresholds
 
-<p align="center">
-  <a href="https://github.com/mavlink/QGroundControl/releases/latest/download/QGroundControl-installer-AMD64.exe"><img src="https://img.shields.io/badge/Windows-0078D6?logo=windows&logoColor=white" alt="Windows"></a>
-  <a href="https://github.com/mavlink/QGroundControl/releases/latest/download/QGroundControl.dmg"><img src="https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white" alt="macOS"></a>
-  <a href="https://github.com/mavlink/QGroundControl/releases/latest/download/QGroundControl-x86_64.AppImage"><img src="https://img.shields.io/badge/Linux-FCC624?logo=linux&logoColor=black" alt="Linux (AppImage)"></a>
-  <a href="https://github.com/mavlink/QGroundControl/releases/latest/download/QGroundControl.apk"><img src="https://img.shields.io/badge/Android-3DDC84?logo=android&logoColor=white" alt="Android"></a>
-</p>
+| Metric | Source (`Vehicle` / `Fact`) | `OK` (`0`, Green) | `Warning` (`1`, Amber) | `Critical` (`2`, Red) |
+| --- | --- | --- | --- | --- |
+| **Battery** | `batteries()->get(0)->percentRemaining()` | `> 30%` (or unavailable `NaN` / `< 0`) | `15% - 30%` | `< 15%` |
+| **GPS Satellites** | `gpsFactGroup()->count()` | `>= 8` (or `< 0` pre-init) | `5 - 7` | `< 5` |
+| **Telemetry Link** | `vehicleLinkManager()->communicationLost()` | Connected (`false`) | N/A | Lost (`true`) |
 
-## Links
+## Challenges & Fixes
 
-- [Official Website](https://qgroundcontrol.com)
-- [User Manual](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/)
-- [Developer Guide](https://docs.qgroundcontrol.com/master/en/qgc-dev-guide/) / [Build Instructions](https://docs.qgroundcontrol.com/master/en/qgc-dev-guide/getting_started/)
-- [Discussion & Support](https://docs.qgroundcontrol.com/master/en/qgc-user-guide/support/support.html)
-- [Dronecode Discord](https://discord.com/channels/1022170275984457759/1022185820683255908)
-- [Security Policy](.github/SECURITY.md)
-- [Code of Conduct](.github/CODE_OF_CONDUCT.md)
-- [License](https://github.com/mavlink/qgroundcontrol/blob/master/.github/COPYING.md)
+- **QGC v5 Battery Model & Startup Guards:** Modern QGC exposes batteries through `Vehicle::batteries()` (`QmlObjectListModel`) rather than a single static `FactGroup`, and `percentRemaining()` can report `NaN` or `-1` before the first `BATTERY_STATUS` packet arrives. Subscribed dynamically to `rowsInserted` / `rowsRemoved` and treated invalid initial values as unavailable (`OK`) to prevent false startup Critical alerts.
+- **HUD Placement & Layout Cohesion:** Anchoring the strip across QML parent hierarchies initially caused overlap with left-side map controls. Embedding `FlightHealthStrip` directly inside `FlyViewBottomRightRowLayout` locked it cleanly above `TelemetryValuesBar` beside the compass, while keeping it visible during `communicationLost` (`_activeVehicle !== null`).
+- **Fade-Out State Integrity & Timer Reset:** Clearing alert severity during `dismissAlert()` caused Critical toasts to flash amber mid-fade. Preserved `_alertMessage` and `_alertSeverity` while clearing `_alertActive`, and hooked `alertTriggered()` to restart the 10 s auto-hide timer on consecutive alerts.
+- **ArduCopter 4.8-dev SITL Fault Simulation:** Changing `SIM_BATT_VOLTAGE` while disarmed leaves `percentRemaining` at `100%` (computed from `mAh` consumed vs `BATT_CAPACITY`), and legacy parameter names (`ARMING_CHECK`, `SIM_GPS_DISABLE`) changed in newer ArduPilot. Verified battery drain via `BATT_CAPACITY 50` + `arm throttle force` + `rc 3 1600`, and GPS faults via `SIM_GPS1_NUMSATS` / `SIM_GPS1_ENABLE`.
 
-## Contributing
+## Build & SITL Verification (Linux)
 
-QGC is open source and welcomes contributions. See [AGENTS.md](AGENTS.md) for build/test/lint
-commands and coding conventions, and [.github/CONTRIBUTING.md](.github/CONTRIBUTING.md) for
-architecture patterns and the contribution workflow.
+### Build QGroundControl (CMake + Ninja + Qt 6)
 
-QGC's interface is translated by the community — help translate it into your language on
-[Crowdin](https://crowdin.com/project/qgroundcontrol).
+```bash
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$PWD/.qt/6.12.0/gcc_64"
+cmake --build build --parallel "$(nproc)"
+./build/Release/QGroundControl
+```
 
-## Star History
+### ArduPilot SITL Fault Injection (`ArduCopter V4.8.0-dev`)
 
-[![Star History Chart](https://star-history.dera.page/svg?repos=mavlink/qgroundcontrol&type=date&legend=top-left)](https://star-history.dera.page/#mavlink/qgroundcontrol&type=date&legend=top-left)
+Launch SITL in a separate terminal (QGC auto-connects on UDP `14550`):
+
+```bash
+sim_vehicle.py -v ArduCopter --console --out=udp:127.0.0.1:14550
+```
+
+| Scenario | Command(s) | Expected Strip & Toast Behavior |
+| --- | --- | --- |
+| **Low Battery (`OK -> Warn -> Crit`)** | `param set SIM_BATT_VOLTAGE 12.6`<br>`param set BATT_CAPACITY 50`<br>`arm throttle force`<br>`rc 3 1600` | Drains smoothly: `WARN` toast once at `<= 30%`, silent across `29%..15%`, `CRIT` toast once at `< 15%`. |
+| **Battery Recovery** | `rc 3 1000` -> `disarm` -> `param set BATT_CAPACITY 3300` | Returns to `OK` green silently (no alert). |
+| **GPS Loss (`OK -> Warn -> Same -> Crit`)** | `param set SIM_GPS1_NUMSATS 6`<br>`param set SIM_GPS1_NUMSATS 5`<br>`param set SIM_GPS1_ENABLE 0` | `WARN` toast at `6` sats; silent at `5` sats (same band); `CRIT` toast at `0` sats. |
+| **GPS Recovery** | `param set SIM_GPS1_ENABLE 1`<br>`param set SIM_GPS1_NUMSATS 10` | Returns to `OK` green silently (no alert). |
+| **Link Loss (`OK -> Crit -> Recover`)** | `Ctrl+Z` in SITL terminal (wait ~5 s), then `fg` | Strip remains visible; `LINK` turns `LOST` (red) + `CRIT` toast once; `fg` restores `OK` silently. |
+
+---
+
+*Forked from [mavlink/qgroundcontrol](https://github.com/mavlink/qgroundcontrol).*
