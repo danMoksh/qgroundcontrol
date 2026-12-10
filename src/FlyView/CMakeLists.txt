@@ -22,6 +22,8 @@ qt_add_qml_module(
         CustomGuidedActionsController.qml
         DefaultChecklist.qml
         FixedWingChecklist.qml
+        FlightHealthAlertBanner.qml
+        FlightHealthStrip.qml
         FlyView.qml
         FlyViewAdditionalActionsButton.qml
         FlyViewAdditionalActionsList.qml

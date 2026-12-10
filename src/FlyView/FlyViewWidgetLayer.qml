@@ -35,6 +35,10 @@ Item {
     property bool   _layoutSpacing:         ScreenTools.defaultFontPixelWidth
     property bool   _showSingleVehicleUI:   true
 
+    FlightHealthController {
+        id: _flightHealthController
+    }
+
     FlyViewOccluders {
         id:         _occluders
         pipView:    pipViewRect
@@ -78,11 +82,13 @@ Item {
     }
 
     FlyViewBottomRightRowLayout {
-        id:                 bottomRightRowLayout
-        objectName:         "flyViewBottomRightRowLayout"
-        anchors.bottom:     parent.bottom
-        anchors.right:      parent.right
-        spacing:            _layoutSpacing
+        id:                     bottomRightRowLayout
+        objectName:             "flyViewBottomRightRowLayout"
+        anchors.bottom:         parent.bottom
+        anchors.right:          parent.right
+        spacing:                _layoutSpacing
+        flightHealthController: _flightHealthController
+        showFlightHealth:       _activeVehicle !== null
     }
 
     FlyViewMissionCompleteDialog {
@@ -151,6 +157,15 @@ Item {
     VehicleWarnings {
         anchors.centerIn:   parent
         z:                  QGroundControl.zOrderTopMost
+    }
+
+    FlightHealthAlertBanner {
+        id:                         flightHealthAlertBanner
+        anchors.top:                parent.top
+        anchors.topMargin:          _toolsMargin
+        anchors.horizontalCenter:   parent.horizontalCenter
+        controller:                 _flightHealthController
+        z:                          QGroundControl.zOrderWidgets + 1
     }
 
     Row {

@@ -6,11 +6,28 @@ import QGroundControl.Controls
 import QGroundControl.FlyView
 
 RowLayout {
-    TelemetryValuesBar {
-        Layout.alignment:       Qt.AlignBottom
-        extraWidth:             instrumentPanel.extraValuesWidth
-        settingsGroup:          factValueGrid.telemetryBarSettingsGroup
-        specificVehicleForCard: null // Tracks active vehicle
+    property alias telemetryBar: _telemetryBar
+    property var flightHealthController: null
+    property bool showFlightHealth: false
+
+    ColumnLayout {
+        Layout.alignment:   Qt.AlignBottom | Qt.AlignRight
+        spacing:            6
+
+        FlightHealthStrip {
+            id:                 flightHealthStrip
+            Layout.alignment:   Qt.AlignRight
+            controller:         flightHealthController
+            visible:            showFlightHealth
+        }
+
+        TelemetryValuesBar {
+            id:                     _telemetryBar
+            Layout.alignment:       Qt.AlignRight
+            extraWidth:             instrumentPanel.extraValuesWidth
+            settingsGroup:          factValueGrid.telemetryBarSettingsGroup
+            specificVehicleForCard: null // Tracks active vehicle
+        }
     }
 
     FlyViewInstrumentPanel {
