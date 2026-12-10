@@ -3,6 +3,14 @@
 # In-flight view, telemetry displays, and vehicle control UI
 # ============================================================================
 
+target_sources(${CMAKE_PROJECT_NAME}
+    PRIVATE
+        FlightHealthController.cc
+        FlightHealthController.h
+)
+
+target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+
 qt_add_library(FlyViewModule STATIC)
 
 qt_add_qml_module(
